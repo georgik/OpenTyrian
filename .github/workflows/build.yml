@@ -1,12 +1,16 @@
 name: Build OpenTyrian Application
 
-# Two ways to run:
-#   1. Tag-driven (release flow): push a v* tag (e.g. `git tag v1.0.0 &&
+# Three ways to run:
+#   1. Push to main: validation build. Both boards are built and the binaries
+#      are uploaded as artifacts (VERSION = "main") so every push to main is
+#      verified to compile. NO release is dispatched (dispatch-release is
+#      tag-gated). Artifacts are short-lived (retention-days).
+#   2. Tag-driven (release flow): push a v* tag (e.g. `git tag v1.0.0 &&
 #      git push origin v1.0.0`). VERSION = the tag name. After both board
 #      builds finish, the `dispatch-release` job automatically dispatches
 #      release.yml for that tag, which creates the GitHub release, uploads
 #      the artifacts and dispatches launchpad-pages.yml (flash page refresh).
-#   2. Manual: workflow_dispatch with an explicit version (e.g. for test
+#   3. Manual: workflow_dispatch with an explicit version (e.g. for test
 #      builds). No release is dispatched in this case.
 
 on:
@@ -21,6 +25,8 @@ on:
         required: true
         default: 'opentyrian'
   push:
+    branches:
+      - main
     tags:
       - 'v*'
 
@@ -84,6 +90,10 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: ${{ env.PREFIX }}-${{ env.VERSION }}-${{ matrix.board_id }}
+          # Main-push validation builds (VERSION="main") are throwaway; 30 days
+          # is plenty for tag builds too (release.yml consumes them immediately
+          # and the assets also live on in the GitHub release itself).
+          retention-days: 30
           path: |
             opentyrian-${{ env.VERSION }}-${{ matrix.board_id }}.zip
             opentyrian-${{ env.VERSION }}-${{ matrix.board_id }}.bin

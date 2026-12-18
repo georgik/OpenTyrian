@@ -18,11 +18,18 @@ name: Deploy ESP Launchpad page to Pages
 # No esp-launchpad clone and no npm build are needed anymore.
 
 on:
-  push:
-    branches: ["main"]
-    paths:
-      - 'pages/**'
-      - '.github/workflows/launchpad-pages.yml'
+  # Pages deploy is MANUAL (workflow_dispatch) or part of the release chain
+  # (release.yml dispatches this workflow after uploading the release assets).
+  #
+  # There is intentionally NO `push: main` trigger: pushing to main only runs
+  # the validation build (build.yml). Pages-only edits (e.g. the emu page) go
+  # live when you trigger this workflow manually — or with the next release.
+  #
+  # The `release: published` trigger below is a fallback for releases created
+  # OUTSIDE GITHUB_TOKEN (e.g. via the GitHub UI). It does NOT fire for
+  # releases created by release.yml, because GitHub suppresses workflow runs
+  # for GITHUB_TOKEN-created events — that is why release.yml dispatches this
+  # workflow explicitly via `gh workflow run`.
   release:
     types: [published]
   workflow_dispatch:
