@@ -42,9 +42,11 @@ storage,     data,  littlefs, ,          11M,
 
 ## Configuration Files
 
-Each board has a corresponding `sdkconfig.defaults.*` file with the correct partition table configuration:
+Each board is a self-contained ESP-IDF project under `boards/<name>/` (espbrew-node
+layout) carrying its own `partitions.csv` and `sdkconfig.defaults` with the correct
+partition table configuration:
 
-### ESP32-P4 Boards
+### ESP32-P4 Boards (`boards/esp32-p4x-c5-function-ev-board/`, `boards/m5stack-tab5/`)
 ```bash
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
@@ -66,8 +68,8 @@ The storage partition uses LittleFS filesystem containing:
 
 During compilation:
 
-1. Game assets are copied from `tyrian/` directory
-2. LittleFS image is created with all assets
+1. Game assets are read from the shared root `data/` directory
+2. LittleFS image is created with all assets (`littlefs_create_partition_image(storage ../../data FLASH_IN_PROJECT)` in each board's CMakeLists.txt)
 3. Image is embedded in the storage partition
 4. No runtime file system mounting required
 
@@ -97,22 +99,22 @@ Using partition table: partitions_singleapp.csv
 
 1. **Verify partition table configuration:**
    ```bash
-   grep PARTITION_TABLE sdkconfig
+   grep PARTITION_TABLE boards/<board>/sdkconfig
    ```
 
 2. **Check build output for partition table:**
    ```bash
-   idf.py partition-table
+   idf.py -C boards/<board> partition-table
    ```
 
-3. **Clean build if changing board types:**
+3. **Clean build if changing board configuration:**
    ```bash
-   idf.py fullclean
+   idf.py -C boards/<board> fullclean
    ```
 
 4. **Verify partition table file exists:**
    ```bash
-   ls -la partitions*.csv
+   ls -la boards/<board>/partitions.csv
    ```
 
 ## Memory Layout
@@ -134,10 +136,10 @@ Using partition table: partitions_singleapp.csv
 
 To modify partition tables for custom requirements:
 
-1. **Edit partition CSV file** with new sizes
-2. **Update corresponding sdkconfig.defaults file**
+1. **Edit the board project's `partitions.csv`** (`boards/<name>/partitions.csv`) with new sizes
+2. **Check the board's `sdkconfig.defaults`** (partition table settings)
 3. **Ensure total size doesn't exceed flash capacity**
-4. **Test with `idf.py partition-table`**
+4. **Test with `idf.py -C boards/<name> partition-table`**
 5. **Perform full clean build**
 
 ### Example: Larger App Partition

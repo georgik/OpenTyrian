@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenTyrian in the browser — ESP32-P4 emulation</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  body {
+    max-width: 52em;
+    margin: 2em auto;
+    padding: 0 1em;
+    font: 15px/1.55 Georgia, "Times New Roman", serif;
+    color: #222;
+    background: #fdfdfa;
+  }
+  h1 { font-size: 1.5em; margin-bottom: 0.2em; }
+  .tagline { color: #555; font-style: italic; margin-top: 0; }
+  .note {
+    margin: 1.5em 0;
+    padding: 1em;
+    border: 1px solid #bbb;
+    background: #f4f2ec;
+    font-size: 0.95em;
+  }
+  .controls {
+    margin: 1.2em 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6em;
+    align-items: center;
+  }
+  button {
+    font: inherit;
+    padding: 0.35em 1.1em;
+    border: 1px solid #8b2f1e;
+    background: #8b2f1e;
+    color: #fdfdfa;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  button:disabled { background: #ccc; border-color: #ccc; cursor: default; }
+  label { user-select: none; }
+  #status { color: #555; font-style: italic; }
+  #speed { color: #777; font-size: 0.85em; font-family: "SF Mono", Menlo, Consolas, monospace; }
+  details { margin: 1.2em 0; }
+  summary { cursor: pointer; font-weight: bold; }
+  pre {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.8em;
+    line-height: 1.45;
+    background: #1d1d1f;
+    color: #d8d8d3;
+    border: 1px solid #444;
+    border-radius: 3px;
+    padding: 0.8em;
+    height: 24em;
+    overflow-y: scroll;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  pre .warn { color: #f0a090; }
+  pre .dim { color: #8a8a85; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; }
+  .chip { color: #777; font-size: 0.85em; }
+  .footer { color: #666; font-size: 0.85em; }
+  a { color: #8b2f1e; }
+  hr { border: none; border-top: 1px solid #ccc; margin: 2em 0 1em; }
+</style>
+</head>
+<body>
+
+<h1>OpenTyrian in the browser</h1>
+<p class="tagline">
+The game running on an <strong>emulated ESP32-P4</strong> — no hardware needed.
+Powered by <a href="https://github.com/espressif/esp-emulator">esp-emulator</a>,
+with the board's ES8311 audio codec simulated, so you can hear the game play.
+</p>
+
+<div class="note">
+  <p>
+    <strong>What works:</strong> the firmware boots, the game loads its data
+    from flash, the game loop runs, the audio system plays through the
+    simulated codec, and the serial console is streamed below. (The console
+    shows an SD-card mount warning — that is normal: no card is simulated,
+    and the game data lives in flash.)
+  </p>
+  <p>
+    <strong>What does not:</strong> the game screen — the browser build of
+    esp-emulator has no MIPI-DSI display output yet
+    (<a href="https://github.com/espressif/esp-emulator/issues/99">issue&nbsp;#99</a>) —
+    and keyboard/gamepad input, because USB host HID is not emulated
+    (<a href="https://github.com/espressif/esp-emulator/issues/104">issue&nbsp;#104</a>).
+    This page proves the machine runs; for the full game, flash a board from
+    the <a href="../">launchpad page</a>.
+  </p>
+</div>
+
+<div class="controls">
+  <button id="run" disabled>Run</button>
+  <button id="reset" disabled title="A chip reset, as the EN button">Reset</button>
+  <label><input type="checkbox" id="sound" checked> Sound</label>
+  <span id="status">loading…</span>
+  <span id="speed"></span>
+</div>
+
+<details open>
+  <summary>Serial console</summary>
+  <pre id="log"></pre>
+</details>
+
+<p class="chip">
+  Firmware: the latest release build, fetched from
+  <code>../firmware/</code>.
+  Or open a local merged image:
+  <input type="file" id="fwfile" accept=".bin">
+</p>
+
+<hr>
+<p class="footer">
+  The emulator runtime is <a href="https://github.com/espressif/esp-emulator/releases">esp-emulator</a>
+  (pinned version, deployed by
+  <a href="https://github.com/georgik/OpenTyrian/actions/workflows/launchpad-pages.yml">CI</a>).
+  Source: <a href="https://github.com/georgik/OpenTyrian">github.com/georgik/OpenTyrian</a>.
+</p>
+
+<script type="module">
+// The emulator's browser build and its part host, deployed next to this page
+// from the pinned esp-emu release tarball.
+let WasmEmulator = null;
+let CosimPump = null;
+
+const $ = (id) => document.getElementById(id);
+const FW_URL = "../firmware/opentyrian-latest-esp32_p4_function_ev_board.bin";
+const PSRAM_BYTES = 32 * 1024 * 1024; // the P4 Function EV board carries 32 MB
+
+// The ES8311 codec of the P4 Function EV board — the same wiring as
+// boards/esp32_p4_function_ev_board/emu-board.json in the repository.
+// `addr` is 0x18 (24): esp_codec_dev uses the 8-bit default address 0x30 and
+// shifts it right by one on the wire; the part defaults to 0x18.
+const BOARD = {
+  codec: { file: "es8311.wasm", addr: 24, pins: { SCL: 8, SDA: 7, DSDIN: 9, ASDOUT: 11, PA: 53 } },
+};
+
+let emu = null;
+let pump = null;
+let parts = {};
+let dead = false; // a fault stopped the loop and killed the workers: reload
+
+// --- console ------------------------------------------------------------------
+
+const logEl = $("log");
+function put(line, cls = "") {
+  const el = document.createElement("span");
+  if (cls) el.className = cls;
+  el.textContent = line + "\n";
+  logEl.appendChild(el);
+  while (logEl.childElementCount > 2000) logEl.firstChild.remove();
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function status(text) { $("status").textContent = text; }
+function fail(msg) {
+  dead = true;
+  status("failed");
+  put("error: " + msg, "warn");
+  $("run").disabled = true;
+  $("run").textContent = "Run";
+}
+
+async function fetchBytes(url, fresh = false) {
+  try {
+    const res = await fetch(url, fresh ? { cache: "reload" } : {});
+    return res.ok ? await res.arrayBuffer() : null;
+  } catch {
+    return null;
+  }
+}
+
+// --- speaker: what the codec plays, through this computer ----------------------
+
+let ac = null;
+let soundOn = true;
+let pulling = false;
+let playAt = 0;
+const rates = { sounds: 0, hears: 0 };
+
+function pull() {
+  if (!soundOn || pulling || !parts.codec) return;
+  pulling = true;
+  parts.codec.worker.postMessage({ type: "audio_out" });
+}
+function heard(bytes) {
+  pulling = false;
+  if (!bytes.length || !rates.sounds) return;
+  try {
+    ac ??= new AudioContext();
+  } catch {
+    // No Web Audio in this browser: stop asking, the console still streams.
+    soundOn = false;
+    $("sound").checked = false;
+    return;
+  }
+  const samples = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length >> 1);
+  const buf = ac.createBuffer(1, samples.length, rates.sounds);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) ch[i] = samples[i] / 32768;
+  const now = ac.currentTime;
+  // Late: start again a little ahead. Too far ahead: drop — sound heard late
+  // is only delay.
+  if (playAt < now + 0.02) playAt = now + 0.1;
+  if (playAt <= now + 0.3) {
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    src.connect(ac.destination);
+    src.start(playAt);
+    playAt += buf.duration;
+  }
+  pull(); // it may hold more
+}
+setInterval(pull, 40);
+
+// The game starts on its own, but browsers only allow audio after a user
+// gesture: any click or key press anywhere on the page unlocks it.
+const unlockAudio = () => {
+  try {
+    ac ??= new AudioContext();
+    ac.resume();
+  } catch { /* heard() deals with a missing AudioContext */ }
+  window.removeEventListener("pointerdown", unlockAudio);
+  window.removeEventListener("keydown", unlockAudio);
+};
+window.addEventListener("pointerdown", unlockAudio);
+window.addEventListener("keydown", unlockAudio);
+
+// --- run loop ------------------------------------------------------------------
+
+const onOutput = (out) => {
+  for (const raw of out.split("\n")) {
+    const line = raw.trimEnd();
+    if (!line) continue;
+    put(line, /^E \(/.test(line) ? "warn" : "");
+  }
+};
+const onError = (e) => {
+  fail(String((e && e.message) || e));
+  put("the run loop stopped — reload the page to try again", "warn");
+};
+
+function teardown() {
+  pump?.stop();
+  for (const p of Object.values(parts)) p.worker.terminate();
+  parts = {};
+  pump = null;
+  emu = null;
+  playAt = 0;
+  pulling = false;
+}
+
+async function boot(fw, label) {
+  teardown();
+  dead = false;
+  status("starting");
+  logEl.textContent = "";
+  if (label) put(label, "dim");
+
+  const modules = await Promise.all(
+    Object.values(BOARD).map((p) => fetchBytes(`./${p.file}`)),
+  );
+  if (modules.some((m) => !m)) throw new Error("a part is missing next to this page (emu/)");
+
+  emu = new WasmEmulator("esp32p4");
+  emu.load_default_rom();
+  // Before the first run_batch: the board's 32 MB of external RAM.
+  emu.set_psram_size(PSRAM_BYTES);
+  // The firmware logs to UART0; "auto" shows one stream, not both.
+  emu.set_console("auto");
+  emu.load_firmware(new Uint8Array(fw));
+
+  // The codec in its own worker, loaded by the generic part host.
+  const attached = new Set();
+  Object.entries(BOARD).forEach(([name, at], i) => {
+    const worker = new Worker(new URL("part-worker.js", import.meta.url), { type: "module" });
+    const chan = new MessageChannel();
+    worker.onmessage = (ev) => {
+      const m = ev.data;
+      if (m.type === "ready") attached.add(name);
+      else if (m.type === "audio_rate" && name === "codec") rates.sounds = m.sounds;
+      else if (m.type === "audio" && name === "codec") heard(m.bytes);
+      else if (m.type === "error") fail(`${name}: ${m.text}`);
+    };
+    parts[name] = { worker, chan, module: modules[i] };
+  });
+  pump = new CosimPump(
+    emu,
+    Object.fromEntries(Object.entries(parts).map(([n, p]) => [n, { port: p.chan.port1, worker: p.worker }])),
+  );
+  // Wire each part with its pins and address.
+  for (const [name, at] of Object.entries(BOARD)) {
+    const p = parts[name];
+    const config = { pins: at.pins, ...(at.addr ? { addr: at.addr } : {}) };
+    p.worker.postMessage({ type: "start", port: p.chan.port2, module: p.module, config }, [p.chan.port2, p.module]);
+  }
+  if (!(await pump.pumpUntil(() => attached.size === Object.keys(parts).length, 15000))) {
+    throw new Error("the codec part did not attach within 15 s");
+  }
+  put(`board: ${Object.keys(parts).join(", ")} attached`, "dim");
+
+  status("running");
+  $("run").disabled = false;
+  $("run").textContent = "Stop";
+  $("reset").disabled = false;
+  pump.start(onOutput, onError);
+}
+
+// --- speed meter ----------------------------------------------------------------
+
+let lastUs = 0;
+let lastWall = 0;
+setInterval(() => {
+  if (!emu) return;
+  const [us, wall] = [emu.emulated_us(), performance.now()];
+  if (lastWall && pump?.running) {
+    const emulatedMs = Math.max(0, us - lastUs) / 1000; // a restart starts time again
+    $("speed").textContent = `${Math.round((100 * emulatedMs) / (wall - lastWall))} % of real time`;
+  }
+  [lastUs, lastWall] = [us, wall];
+}, 1000);
+
+// --- controls ---------------------------------------------------------------------
+
+$("run").onclick = () => {
+  if (dead || !pump) return;
+  // A click is a user gesture: unlock audio with it.
+  ac ??= new AudioContext();
+  ac.resume();
+  if (pump.running) {
+    pump.stop();
+    status("stopped");
+    $("run").textContent = "Run";
+  } else {
+    pump.start(onOutput, onError);
+    status("running");
+    $("run").textContent = "Stop";
+  }
+};
+$("reset").onclick = () => {
+  if (dead || !emu) return;
+  emu.restart();
+  put("chip reset", "dim");
+};
+$("sound").onchange = (ev) => {
+  soundOn = ev.target.checked;
+  if (soundOn) {
+    ac ??= new AudioContext();
+    ac.resume();
+    pull();
+  }
+};
+$("fwfile").onchange = async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  try {
+    await boot(await f.arrayBuffer(), `custom firmware: ${f.name} (${f.size} bytes)`);
+  } catch (e) {
+    fail(String((e && e.message) || e));
+  }
+};
+
+// --- go ----------------------------------------------------------------------------
+
+try {
+  status("loading");
+  const pkg = await import(new URL("pkg/esp_emu.js", import.meta.url));
+  WasmEmulator = pkg.WasmEmulator;
+  CosimPump = (await import(new URL("cosim.js", import.meta.url))).CosimPump;
+  await pkg.default();
+
+  const fw = await fetchBytes(FW_URL, true); // the name is stable: never serve stale
+  if (!fw) throw new Error(`the firmware image could not be downloaded from ${FW_URL} — has a release been published?`);
+  await boot(fw, `firmware: ${fw.byteLength} bytes, ${FW_URL}`);
+} catch (e) {
+  fail(String((e && e.message) || e));
+}
+</script>
+</body>
+</html>

@@ -29,7 +29,19 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        board: [esp32_p4_function_ev_board, m5stack_tab5]
+        # espbrew-node layout: each board is a self-contained project under
+        # boards/. board_dir = the project directory; board_id = the STABLE
+        # identifier used for artifact / firmware / release names (kept
+        # unchanged so the release.yml and launchpad-pages.yml chains are
+        # unaffected). The target is pinned per board in its sdkconfig.defaults;
+        # it is listed here for the CI action and merge_bin.
+        include:
+          - board_dir: esp32-p4x-c5-function-ev-board
+            board_id: esp32_p4_function_ev_board
+            target: esp32p4
+          - board_dir: m5stack-tab5
+            board_id: m5stack_tab5
+            target: esp32p4
       fail-fast: false
 
     env:
@@ -42,44 +54,39 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v5
 
-      - name: Set Target for ESP-IDF
-        run: |
-          echo "TARGET=$(case ${{ matrix.board }} in
-            esp32_p4_function_ev_board) echo 'esp32p4';;
-            m5stack_tab5) echo 'esp32p4';;
-            *) echo 'Unknown target'; exit 1;;
-          esac)" >> $GITHUB_ENV
-
       - name: esp-idf build and merge binaries
         uses: espressif/esp-idf-ci-action@v1.1.0
         with:
           esp_idf_version: latest
-          target: ${{ env.TARGET }}
+          target: ${{ matrix.target }}
           path: '.'
           command: |
-            cp sdkconfig.defaults.${{ matrix.board }} sdkconfig.defaults &&
-            idf.py build &&
-            cd build &&
-            # Copy individual components for packaging
-            cp bootloader/bootloader.bin ../bootloader-${{ matrix.board }}.bin &&
-            cp partition_table/partition-table.bin ../partition-table-${{ matrix.board }}.bin &&
-            cp esp32-open-tyrian.bin ../opentyrian.bin &&
-            cp storage.bin ../storage.bin &&
+            # Each board is a self-contained project under boards/ (espbrew-node
+            # layout); its target is pinned in sdkconfig.defaults, so there is
+            # no set-target step and no shared sdkconfig to switch.
+            idf.py -C boards/${{ matrix.board_dir }} build &&
+            cd boards/${{ matrix.board_dir }}/build &&
+            # Copy individual components for packaging (stable board_id names,
+            # placed at the repo root where package.sh expects them)
+            cp bootloader/bootloader.bin ../../../bootloader-${{ matrix.board_id }}.bin &&
+            cp partition_table/partition-table.bin ../../../partition-table-${{ matrix.board_id }}.bin &&
+            cp esp32-open-tyrian.bin ../../../opentyrian.bin &&
+            cp storage.bin ../../../storage.bin &&
             # Create merged binary for ESP Launchpad
-            esptool.py --chip ${{ env.TARGET }} merge_bin -o ../opentyrian-${{ env.VERSION }}-${{ matrix.board }}.bin "@flash_args"
+            esptool.py --chip ${{ matrix.target }} merge_bin -o ../../../opentyrian-${{ env.VERSION }}-${{ matrix.board_id }}.bin "@flash_args"
 
       - name: Create package
         run: |
           chmod +x ./package.sh
-          ./package.sh ${{ env.VERSION }} ${{ matrix.board }}
+          ./package.sh ${{ env.VERSION }} ${{ matrix.board_id }}
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ env.PREFIX }}-${{ env.VERSION }}-${{ matrix.board }}
+          name: ${{ env.PREFIX }}-${{ env.VERSION }}-${{ matrix.board_id }}
           path: |
-            opentyrian-${{ env.VERSION }}-${{ matrix.board }}.zip
-            opentyrian-${{ env.VERSION }}-${{ matrix.board }}.bin
+            opentyrian-${{ env.VERSION }}-${{ matrix.board_id }}.zip
+            opentyrian-${{ env.VERSION }}-${{ matrix.board_id }}.bin
 
   # Tag pushes only: kick off the release for this tag once BOTH board builds
   # succeeded (needs: build). release.yml then downloads the artifacts,

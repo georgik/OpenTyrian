@@ -1,0 +1,4 @@
+{ "parts": {
+    "codec": { "module": "es8311.wasm", "addr": 24,
+               "pins": { "SCL": 8, "SDA": 7, "DSDIN": 9, "ASDOUT": 11, "PA": 53 } }
+} }

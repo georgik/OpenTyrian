@@ -1,6 +1,11 @@
 # Wokwi Configuration File
 # Reference: https://docs.wokwi.com/vscode/project-config
+#
+# This folder holds the Wokwi simulation assets (diagram.json, emu-board.json)
+# for the ESP32-P4X-C5 Function EV board. The firmware itself is built by the
+# self-contained board project boards/esp32-p4x-c5-function-ev-board/.
 [wokwi]
 version = 1
-firmware = 'build.esp32_p4_function_ev_board/flasher_args.json'
-elf = 'build.esp32_p4_function_ev_board/esp32-sdl3-example.elf'
+firmware = '../../boards/esp32-p4x-c5-function-ev-board/build/flasher_args.json'
+elf = '../../boards/esp32-p4x-c5-function-ev-board/build/esp32-open-tyrian.elf'
+gdbServerPort = 3333

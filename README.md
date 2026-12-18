@@ -209,73 +209,62 @@ published from this repository by [CI](.github/workflows/launchpad-pages.yml).
 - Git for cloning the repository
 - USB cable for flashing
 
-### Build Method Comparison
+### Repository layout — one project per board
 
-| Method | Pros | Best For |
-|--------|------|----------|
-| **espbrew TUI** | Interactive interface, real-time monitoring, builds all boards simultaneously | Development, first-time users |
-| **espbrew CLI** | Perfect for CI/CD, parallel builds, generates scripts | Automated builds, scripting |
-| **Manual ESP-IDF** | Full control, standard ESP-IDF workflow | Advanced users, debugging |
+OpenTyrian follows the [espbrew-node](https://github.com/georgik/espbrew-node)
+layout: each board under `boards/` is a **complete, self-contained ESP-IDF
+project** with its own `CMakeLists.txt`, `main/`, `sdkconfig.defaults` (target
+and board selection pinned) and `partitions.csv`. Board-specific / hardware-close
+code lives in the board project and its BSP component; everything generic (game
+engine, SDL BSP abstraction, audio) lives in the shared root `components/`
+directory and is referenced by every board through `EXTRA_COMPONENT_DIRS`.
 
-### Quick Build with espbrew (Recommended)
-
-[espbrew](https://github.com/georgik/espbrew) is a TUI/CLI build manager that automatically discovers board configurations and provides real-time build monitoring:
-
-#### Installation
-
-```shell
-# Option 1: One-line install (recommended)
-curl -L https://georgik.github.io/espbrew/install.sh | bash
-
-# Option 2: Homebrew (macOS Apple Silicon)
-brew tap georgik/espbrew
-brew install espbrew
-
-# Option 3: Build from source
-cargo install espbrew
+```
+.
+├── components/                                # shared, board-agnostic components
+│   ├── OpenTyrian/                            # game engine
+│   ├── georgik__sdl_bsp/                      # SDL BSP abstraction (board chosen via Kconfig)
+│   ├── georgik__sdl_audio/                    # audio backend
+│   ├── georgik__m5stack_tab5/                 # M5Stack Tab5 BSP
+│   ├── georgik__esp_io_expander_pi4ioe5v6408/ # I/O expander driver (Tab5)
+│   └── espressif__esp32_p4_function_ev_board_noglib/
+├── boards/
+│   ├── esp32-p4x-c5-function-ev-board/        # ESP32-P4X-C5 Function EV board project
+│   └── m5stack-tab5/                          # M5Stack Tab5 project
+├── data/                                      # Tyrian game data (built into the storage image)
+└── tools/build.sh                             # tools/build.sh <board>
 ```
 
-#### Usage
+Adding a new board means adding a new folder under `boards/` — existing boards
+are not touched, and there is no shared sdkconfig to switch.
+
+### Building
+
+Source the ESP-IDF export script, then build one board:
 
 ```shell
-# Clone OpenTyrian
-git clone https://github.com/georgik/OpenTyrian.git
-cd OpenTyrian
-
-# Interactive TUI mode (recommended) - shows real-time build progress
-espbrew
-
-# CLI mode - build all boards simultaneously
-espbrew --cli-only build
-
-# Use generated build scripts (created by espbrew)
-./support/build_esp32_p4_function_ev_board.sh
-./support/build_m5stack_tab5.sh
-
-# Flash using generated scripts
-./support/flash_esp32_p4_function_ev_board.sh
-```
-
-### Manual Build with ESP-IDF
-
-Alternatively, build manually using ESP-IDF with the SDKCONFIG_DEFAULTS environment variable:
-
-```shell
-git clone https://github.com/georgik/OpenTyrian.git
-cd OpenTyrian
-
-# Set up ESP-IDF environment
 source $IDF_PATH/export.sh  # or export.bat on Windows
 
-# Build for specific boards using SDKCONFIG_DEFAULTS environment variable
+tools/build.sh esp32-p4x-c5-function-ev-board   # or: m5stack-tab5
+```
 
-# ESP32-P4 Function EV Board (1024x600 RGB display)
-SDKCONFIG_DEFAULTS="sdkconfig.defaults.esp32_p4_function_ev_board" idf.py -B "build.esp32_p4_function_ev_board" build
-SDKCONFIG_DEFAULTS="sdkconfig.defaults.esp32_p4_function_ev_board" idf.py -B "build.esp32_p4_function_ev_board" flash monitor
+which is equivalent to:
 
-# M5Stack Tab5 (1280x720 MIPI-DSI display with touch)
-SDKCONFIG_DEFAULTS="sdkconfig.defaults.m5stack_tab5" idf.py -B "build.m5stack_tab5" build
-SDKCONFIG_DEFAULTS="sdkconfig.defaults.m5stack_tab5" idf.py -B "build.m5stack_tab5" flash monitor
+```shell
+idf.py -C boards/esp32-p4x-c5-function-ev-board build
+idf.py -C boards/m5stack-tab5 build
+```
+
+Each board pins its target (`CONFIG_IDF_TARGET="esp32p4"`) and its board
+selection (`CONFIG_SDL_BSP_ESP32_P4_FUNCTION_EV` / `CONFIG_SDL_BSP_M5STACK_TAB5`)
+in its own `sdkconfig.defaults`, so building the wrong board configuration is
+structurally impossible — no `idf.py set-target` step is needed.
+
+Flash and monitor a specific board:
+
+```shell
+idf.py -C boards/esp32-p4x-c5-function-ev-board flash monitor
+idf.py -C boards/m5stack-tab5 flash monitor
 ```
 
 ### Board-Specific Features
@@ -305,20 +294,16 @@ SDKCONFIG_DEFAULTS="sdkconfig.defaults.m5stack_tab5" idf.py -B "build.m5stack_ta
 #### Fast Development Workflow
 ```shell
 # Fast application-only flashing (after initial full flash)
-# Using espbrew generated scripts:
-./support/build_esp32_p4_function_ev_board.sh --app-flash
-
-# Using manual ESP-IDF:
-SDKCONFIG_DEFAULTS="sdkconfig.defaults.esp32_p4_function_ev_board" idf.py -B "build.esp32_p4_function_ev_board" app-flash monitor
+idf.py -C boards/esp32-p4x-c5-function-ev-board app-flash monitor
 ```
 
 #### Project Configuration
 ```shell
-# Interactive configuration (creates temporary sdkconfig)
-SDKCONFIG_DEFAULTS="sdkconfig.defaults.esp32_p4_function_ev_board" idf.py menuconfig
+# Interactive configuration (regenerates the board's sdkconfig from its defaults)
+idf.py -C boards/esp32-p4x-c5-function-ev-board menuconfig
 
 # View partition table layout
-idf.py partition-table
+idf.py -C boards/esp32-p4x-c5-function-ev-board partition-table
 
 # Monitor serial output without flashing
 idf.py monitor -p /dev/cu.usbserial-*
@@ -327,26 +312,20 @@ idf.py monitor -p /dev/cu.usbserial-*
 #### Debugging and Analysis
 ```shell
 # Check component sizes
-idf.py size-components
+idf.py -C boards/esp32-p4x-c5-function-ev-board size-components
 
 # Analyze memory usage
-idf.py size
-
-# View build logs (when using espbrew)
-ls ./logs/
-tail -f ./logs/esp32_p4_function_ev_board.log
+idf.py -C boards/esp32-p4x-c5-function-ev-board size
 ```
 
 #### Clean Builds
 ```shell
-# Clean specific board build
-rm -rf build.{board_name}
+# Clean a specific board build
+rm -rf boards/esp32-p4x-c5-function-ev-board/build
+# or: idf.py -C boards/esp32-p4x-c5-function-ev-board fullclean
 
 # Clean all board builds
-rm -rf build.*
-
-# Clean generated espbrew scripts
-rm -rf support/ logs/
+rm -rf boards/*/build
 ```
 
 ## Troubleshooting
@@ -359,8 +338,8 @@ rm -rf support/ logs/
 - Try different USB ports or cables
 
 **Display orientation issues:**
-- For M5Stack Tab5: Ensure `CONFIG_SDL_BSP_M5STACK_TAB5=y` is set in sdkconfig
-- Check that the correct sdkconfig defaults file is being used
+- For M5Stack Tab5: Ensure `CONFIG_SDL_BSP_M5STACK_TAB5=y` is set in `boards/m5stack-tab5/sdkconfig.defaults`
+- Build the board project directly (`idf.py -C boards/m5stack-tab5 ...`) — each board pins its own configuration
 
 **Touch not working on M5Stack Tab5:**
 - Verify that touch is enabled in the BSP configuration
@@ -368,16 +347,15 @@ rm -rf support/ logs/
 
 **Build errors:**
 - Ensure ESP-IDF 6.1 is installed and properly configured
-- Using espbrew: Check build logs in `./logs/` directory
-- Using manual builds: Clean specific build directory `rm -rf build.{board_name}`
+- Clean the specific board build directory: `rm -rf boards/<board>/build`
 - Check component dependencies are properly resolved
-- Verify SDKCONFIG_DEFAULTS path is correct when using manual builds
+- Build the board project directly: `idf.py -C boards/<board> build`
 
 **Partition table / LittleFS errors:**
 - Verify correct partition table is being used for your board architecture
-- ESP32-P4 boards should use `partitions.csv`
-- If changing board types, always run `idf.py fullclean` before rebuilding
-- Check that `CONFIG_PARTITION_TABLE_CUSTOM=y` is set in sdkconfig
+- Each board project carries its own `partitions.csv` (ESP32-P4 boards: 3MB app + 11MB storage)
+- If changing board configuration, run `idf.py -C boards/<board> fullclean` before rebuilding
+- Check that `CONFIG_PARTITION_TABLE_CUSTOM=y` is set in the board's `sdkconfig.defaults`
 
 **Memory/linking errors:**
 - Ensure PSRAM is properly configured for your board

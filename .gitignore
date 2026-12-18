@@ -6,6 +6,7 @@
 .vscode/launch.json
 build/*
 build.*/
+boards/*/build/
 data/*
 managed_components/
 sdkconfig

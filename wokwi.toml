@@ -1,7 +1,11 @@
 # Wokwi Configuration File
 # Reference: https://docs.wokwi.com/vscode/project-config
+#
+# espbrew-node layout: there is no root ESP-IDF project anymore. The Wokwi
+# diagram at the repo root simulates the ESP32-P4X-C5 Function EV board, so
+# point the firmware/elf at that board's self-contained project build dir.
 [wokwi]
 version = 1
-firmware = 'build/flasher_args.json'
-elf = 'build/esp32-open-tyrian.elf'
+firmware = 'boards/esp32-p4x-c5-function-ev-board/build/flasher_args.json'
+elf = 'boards/esp32-p4x-c5-function-ev-board/build/esp32-open-tyrian.elf'
 gdbServerPort = 3333

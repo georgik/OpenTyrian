@@ -31,9 +31,11 @@
 #include "driver/sdmmc_host.h"
 #include "driver/sdspi_host.h"
 
-// Include BSP SD card support for ESP32-P4 Function EV Board
+// Include BSP SD card support for boards with SD card slot
 #if CONFIG_SDL_BSP_ESP32_P4_FUNCTION_EV
 #include "bsp/esp32_p4_function_ev_board.h"
+#elif CONFIG_SDL_BSP_M5STACK_TAB5
+#include "bsp/m5stack_tab5.h"
 #endif
 
 #define MODE_SPI 1
@@ -91,6 +93,7 @@ void listFiles(const char *dirname) {
 
 
 
+#if CONFIG_SDL_BSP_ESP32_P4_FUNCTION_EV || CONFIG_SDL_BSP_M5STACK_TAB5
 // Check if Tyrian data exists on SD card
 static bool check_sd_card_data(void) {
     const char *test_file = BSP_SD_MOUNT_POINT "/tyrian/data/tyrian1.lvl";
@@ -105,6 +108,7 @@ static bool check_sd_card_data(void) {
     printf("Tyrian data not found on SD card (checked %s)\n", test_file);
     return false;
 }
+#endif
 
 // Check if Tyrian data exists on internal flash
 static bool check_flash_data(void) {
@@ -126,8 +130,8 @@ void SDL_InitFS(void) {
     printf("OpenTyrian File System Initialization\n");
     printf("==============================================\n");
 
-#if CONFIG_SDL_BSP_ESP32_P4_FUNCTION_EV
-    // Try to mount SD card first (if ESP32-P4 Function EV Board)
+#if CONFIG_SDL_BSP_ESP32_P4_FUNCTION_EV || CONFIG_SDL_BSP_M5STACK_TAB5
+    // Try to mount SD card first (if board has SD card slot)
     printf("\n[1/2] Attempting to mount SD card...\n");
 
     esp_err_t sd_err = bsp_sdcard_mount();
@@ -201,7 +205,7 @@ void Init_SD()
 const char *data_dir( void )
 {
 	// Return the appropriate path based on which filesystem is available
-#if CONFIG_SDL_BSP_ESP32_P4_FUNCTION_EV
+#if CONFIG_SDL_BSP_ESP32_P4_FUNCTION_EV || CONFIG_SDL_BSP_M5STACK_TAB5
 	if (sd_card_available) {
 		printf("data_dir: Using SD card path: %s/tyrian/data\n", BSP_SD_MOUNT_POINT);
 		return BSP_SD_MOUNT_POINT "/tyrian/data";
@@ -216,7 +220,7 @@ const char *data_dir( void )
 	// Fallback to original logic for custom data dir or other configurations
 	const char *dirs[] =
 	{
-#if CONFIG_SDL_BSP_ESP32_P4_FUNCTION_EV
+#if CONFIG_SDL_BSP_ESP32_P4_FUNCTION_EV || CONFIG_SDL_BSP_M5STACK_TAB5
 		BSP_SD_MOUNT_POINT "/tyrian/data",  // Try SD card first
 #endif
 		"/flash/tyrian/data",               // Then try flash

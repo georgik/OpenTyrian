@@ -1,3 +1,9 @@
+# Board-specific BSP dependency for SD card support (file.c)
+# NOTE: must be unconditional - the IDF 6.x configdep build system resolves
+# component include dirs from a dependency pass that runs before sdkconfig
+# conditions are visible; a conditional REQUIRES entry is silently dropped.
+set(board_bsp_req "georgik__m5stack_tab5")
+
 idf_component_register(
     SRCS
         "tyrian2.c"
@@ -53,7 +59,7 @@ idf_component_register(
         "std_support.c"
         "loudness.c"
     INCLUDE_DIRS "."
-    REQUIRES georgik__sdl fatfs littlefs usb usb_host_hid vfs esp_driver_sdspi esp_driver_sdmmc sdmmc georgik__sdl_audio
+    REQUIRES georgik__sdl fatfs littlefs usb usb_host_hid vfs esp_driver_sdspi esp_driver_sdmmc sdmmc georgik__sdl_audio ${board_bsp_req}
 )
 
 # Reduce warning level for now

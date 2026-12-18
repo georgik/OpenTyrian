@@ -6,10 +6,14 @@ name: Deploy ESP Launchpad page to Pages
 #   * The flashing UI is Espressif's hosted minimal-launchpad:
 #       https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=<toml>
 #   * This repo only hosts the per-board flash-config TOMLs (pages/*.toml), a
-#     landing page (pages/index.html), a flash readme, and the firmware images.
+#     landing page (pages/index.html), a flash readme, the browser-emulation
+#     subpage (pages/emu/) and the firmware images.
 #   * The merged firmware binaries are downloaded from the latest GitHub
 #     release (built by build.yml / packaged by release.yml) and published under
 #     /firmware/ so the TOML image URLs stay stable.
+#   * The emu/ subpage runs the game in the browser via esp-emulator's wasm
+#     build: its runtime (pkg/, cosim.js, part-worker.js, vendor/) and the
+#     ES8311 codec part are fetched from the pinned upstream release below.
 #
 # No esp-launchpad clone and no npm build are needed anymore.
 
@@ -73,15 +77,45 @@ jobs:
             exit 1
           fi
 
-          ( cd site/firmware && sha256sum *.bin > SHA256SUMS )
+          ( cd site/firmware && sha256sum -- *.bin > SHA256SUMS )
           ls -la site/firmware/
+
+      - name: Fetch esp-emu browser runtime
+        env:
+          # Pinned upstream release of the emulator's browser build. Bump this
+          # when the emu/ page needs a newer esp-emulator; the runtime layout
+          # (www/pkg, www/cosim.js, www/part-worker.js, www/vendor,
+          # www/mosaico/parts) is what pages/emu/index.html imports.
+          EMU_VERSION: "1.6.0"
+        run: |
+          set -euo pipefail
+          base="https://github.com/espressif/esp-emulator/releases/download/v${EMU_VERSION}"
+          curl -fsSL -o "esp-emu-${EMU_VERSION}-wasm.tar.gz" "${base}/esp-emu-${EMU_VERSION}-wasm.tar.gz"
+          curl -fsSL -o esp-emulator-SHA256SUMS "${base}/SHA256SUMS"
+          grep "esp-emu-${EMU_VERSION}-wasm.tar.gz" esp-emulator-SHA256SUMS | sha256sum -c -
+          w="esp-emu-${EMU_VERSION}-wasm/www"
+          mkdir -p site/emu/pkg site/emu/vendor
+          tar -xzf "esp-emu-${EMU_VERSION}-wasm.tar.gz" \
+            "${w}/pkg/esp_emu.js" \
+            "${w}/pkg/esp_emu_bg.wasm" \
+            "${w}/cosim.js" \
+            "${w}/part-worker.js" \
+            "${w}/vendor/esp_cosim_pb.js" \
+            "${w}/mosaico/parts/es8311.wasm"
+          cp "${w}/pkg/esp_emu.js" "${w}/pkg/esp_emu_bg.wasm" site/emu/pkg/
+          cp "${w}/cosim.js" "${w}/part-worker.js" site/emu/
+          cp "${w}/vendor/esp_cosim_pb.js" site/emu/vendor/
+          cp "${w}/mosaico/parts/es8311.wasm" site/emu/
+          rm -rf "esp-emu-${EMU_VERSION}-wasm.tar.gz" esp-emulator-SHA256SUMS "esp-emu-${EMU_VERSION}-wasm"
+          ls -la site/emu/ site/emu/pkg/
 
       - name: Assemble Pages site
         run: |
           set -euo pipefail
           # pages/ is the site source: landing page, per-board flash configs,
-          # flash readme and favicon. The firmware images (site/firmware/) are
-          # added by the previous step and are not part of the checkout.
+          # flash readme, the emu/ subpage and favicon. The firmware images
+          # (site/firmware/) and the emulator runtime (site/emu/) are added by
+          # the previous steps and are not part of the checkout.
           cp -R pages/. site/
           ls -la site/
 
