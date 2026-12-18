@@ -32,6 +32,10 @@ on:
 
 jobs:
   build:
+    # Explicit name so the job shows ONE identifier per board (GitHub's default
+    # matrix-job title would list every matrix variable — board_dir, board_id,
+    # target — which reads like "three boards" but is one board per job).
+    name: build ${{ matrix.board_id }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -119,7 +123,11 @@ jobs:
         run: |
           set -euo pipefail
           echo "Dispatching release.yml for tag $TAG"
-          gh workflow run release.yml --ref main \
+          # This job has NO checkout step, so the workspace has no .git and the
+          # `gh` CLI cannot infer the target repo from a git remote ("fatal: not
+          # a git repository"). Pass --repo explicitly ($GITHUB_REPOSITORY is
+          # always set in Actions to owner/repo).
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main \
             -f release_name="$TAG" \
             -f release_tag="$TAG" \
             -f prefix="$PREFIX"
