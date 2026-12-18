@@ -3,6 +3,10 @@ name: Test ESP32 Application
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: 'Version tag of the build artifacts to test (must match build.yml run)'
+        required: true
+        default: 'v1.0.0'
       prefix:
         description: 'Prefix for binary name'
         required: true
@@ -13,19 +17,22 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        board: [esp32_p4_function_ev_board, m5stack_tab5]
+        # Only boards with a Wokwi config under boards/<board>/ can be tested.
+        # m5stack_tab5 has no Wokwi diagram yet - add boards/m5stack_tab5/
+        # before re-adding it here.
+        board: [esp32_p4_function_ev_board]
       fail-fast: false
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download artifact
         id: download-artifact
-        uses: dawidd6/action-download-artifact@v6
+        uses: dawidd6/action-download-artifact@v28
         with:
           workflow: build.yml
-          name: ${{ github.event.inputs.prefix }}-${{ matrix.board }}.bin
+          name: ${{ github.event.inputs.prefix }}-${{ github.event.inputs.version }}-${{ matrix.board }}
           path: build.${{ matrix.board }}
 
       - name: Run tests using Wokwi CI Server
@@ -33,14 +40,14 @@ jobs:
         with:
           token: ${{ secrets.WOKWI_CLI_TOKEN }}
           path: boards/${{ matrix.board }}
-          elf: build.${{ matrix.board }}/${{ github.event.inputs.prefix }}-${{ matrix.board }}.bin
+          elf: build.${{ matrix.board }}/${{ github.event.inputs.prefix }}-${{ github.event.inputs.version }}-${{ matrix.board }}.bin
           timeout: 20000
           expect_text: 'Entering main loop...'
           fail_text: 'Rebooting...'
           serial_log_file: 'wokwi-logs-${{ matrix.board }}.txt'
 
       - name: Upload Wokwi Logs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: wokwi-logs-${{ matrix.board }}
           path: wokwi-logs-${{ matrix.board }}.txt

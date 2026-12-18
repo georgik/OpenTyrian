@@ -16,13 +16,21 @@ on:
         required: true
         default: 'opentyrian'
 
+# contents: write  -> gh release create / gh release upload
+# actions: write   -> trigger launchpad-pages.yml via workflow_dispatch
+#   (release events created with GITHUB_TOKEN do NOT trigger other workflows;
+#    workflow_dispatch is the documented exception that always creates a run)
+permissions:
+  contents: write
+  actions: write
+
 jobs:
   create-release:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install GitHub CLI
         run: sudo apt-get install gh
@@ -81,17 +89,22 @@ jobs:
           ## Supported Hardware
           
           - **ESP32-P4 boards:**
-            - ESP32-P4 Function EV Board (1024x600 RGB display)
+            - ESP32-P4 Function EV Board (1024x600 RGB display, incl. the newer ESP32-P4X-C5-Function-EV-Board)
             - M5Stack Tab5 (1280x720 MIPI-DSI display with touch)
           EOF
 
       - name: Create Release
         if: env.release_exists == 'false'
         run: |
-          gh release create ${{ github.event.inputs.release_tag }} --title "${{ github.event.inputs.release_name }}" --prerelease --notes-file /tmp/release_notes.md
+          # NOTE: no --prerelease on purpose. launchpad-pages.yml downloads
+          # firmware from /releases/latest, which (per GitHub REST API docs)
+          # returns the most recent NON-prerelease, non-draft release. A
+          # prerelease would make the Pages site silently keep serving the
+          # previous firmware.
+          gh release create ${{ github.event.inputs.release_tag }} --title "${{ github.event.inputs.release_name }}" --notes-file /tmp/release_notes.md
 
       - name: Download Build Artifacts
-        uses: dawidd6/action-download-artifact@v6
+        uses: dawidd6/action-download-artifact@v28
         with:
           workflow: build.yml
           name_is_regexp: true
@@ -115,5 +128,16 @@ jobs:
             # Upload the merged binary directly
             gh release upload "${{ github.event.inputs.release_tag }}" "$file" --clobber
           done
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trigger Pages deploy
+        # The release was created with GITHUB_TOKEN, so the `release: published`
+        # event will NOT trigger launchpad-pages.yml (GITHUB_TOKEN events are
+        # suppressed, except workflow_dispatch/repository_dispatch which always
+        # create runs). Dispatch it explicitly so /firmware/*.bin and the TOML
+        # image URLs pick up this release.
+        run: |
+          gh workflow run launchpad-pages.yml --ref main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

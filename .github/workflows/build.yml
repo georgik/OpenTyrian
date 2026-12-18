@@ -4,25 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag (e.g., v1.0.0)'
+        description: 'Version tag (e.g., v1.0.0) - must match the release tag so artifact/asset names line up'
         required: true
         default: 'v1.0.0'
-      board:
-        description: 'Board to build for (all or specific board name)'
-        required: true
-        default: 'all'
       prefix:
         description: 'Prefix for binary name'
         required: true
         default: 'opentyrian'
-      flash_size:
-        description: 'Size of the Flash storage'
-        required: true
-        default: '16MB'
-      data_partition:
-        description: 'Name of data partition'
-        required: true
-        default: 'assets'
 
 
 jobs:
@@ -35,7 +23,7 @@ jobs:
 
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set Target for ESP-IDF
         run: |
@@ -69,7 +57,7 @@ jobs:
           ./package.sh ${{ github.event.inputs.version }} ${{ matrix.board }}
 
       - name: Upload Build Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ github.event.inputs.prefix }}-${{ github.event.inputs.version }}-${{ matrix.board }}
           path: |
