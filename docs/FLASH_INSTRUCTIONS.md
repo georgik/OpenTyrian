@@ -12,8 +12,8 @@ The easiest way to flash OpenTyrian is using our web-based installer:
 
 ## Supported Boards
 
-- **M5Stack Core S3**: Portable gaming with integrated controls
-- **ESP32-P4 Function EV Board**: High-performance gaming with PPA acceleration
+- **ESP32-P4 Function EV Board**: High-performance gaming with PPA acceleration (incl. ESP32-P4X-C5-Function-EV-Board)
+- **M5Stack Tab5**: Portable gaming with integrated controls
 
 ## Manual Flashing
 

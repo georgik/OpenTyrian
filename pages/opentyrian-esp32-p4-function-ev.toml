@@ -1,0 +1,41 @@
+# ============================================================================
+# ESP Launchpad — Minimal Launchpad flash config: OpenTyrian on ESP32-P4
+# ============================================================================
+# One-click browser flashing (Web Serial) of OpenTyrian for the
+# ESP32-P4 Function EV Board. The same firmware also runs on the newer
+# ESP32-P4X-C5-Function-EV-Board (the latest P4 Function EV revision — same
+# ESP32-P4 SoC, same peripherals), so use this config for that board too.
+#
+# Open:
+#   https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=https://georgik.github.io/OpenTyrian/opentyrian-esp32-p4-function-ev.toml
+#
+# The image URL below is STABLE — the CI workflow
+# (.github/workflows/launchpad-pages.yml) refreshes the binary behind it from
+# the latest GitHub release on every publish.
+#
+# Flash layout (ESP32-P4, single merged image written at 0x0):
+#   0x02000   bootloader        (P4 boots from 0x2000, NOT 0x0)
+#   0x08000   partition table   (factory app @ 0x10000)
+#   0x10000   app               (OpenTyrian firmware)
+#   0x310000  storage           (game data, LittleFS)
+# ============================================================================
+
+esp_toml_version = 1.0
+
+supported_apps = ["OpenTyrian"]
+
+# Multipart flashing: the firmware is a single merged image written at 0x0.
+multipart = true
+
+# Target chip — must match the image.<chip> key below. esptool-js (used by
+# ESP Launchpad) supports esp32p4.
+chip = "esp32p4"
+
+[OpenTyrian]
+readme.text = "https://georgik.github.io/OpenTyrian/flash-readme.md"
+console_baudrate = 115200
+
+image.esp32p4.parts = [
+    "https://georgik.github.io/OpenTyrian/firmware/opentyrian-latest-esp32_p4_function_ev_board.bin",
+]
+image.esp32p4.addresses = ["0x0"]

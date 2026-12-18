@@ -4,22 +4,19 @@
   "editor": "wokwi",
   "parts": [
     {
-      "type": "board-esp32-s3-box",
+      "type": "board-esp32-p4-function-ev",
       "id": "esp",
-      "attrs": {
-        "flashSize": "16",
-        "psramSize": "8"
-      }
+      "attrs": {}
     }
   ],
   "connections": [
     [
-      "esp:G43",
+      "esp:37",
       "$serialMonitor:RX",
       ""
     ],
     [
-      "esp:G44",
+      "esp:38",
       "$serialMonitor:TX",
       ""
     ]

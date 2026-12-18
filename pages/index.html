@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenTyrian on ESP32</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<style>
+  body {
+    max-width: 46em;
+    margin: 2em auto;
+    padding: 0 1em;
+    font: 15px/1.55 Georgia, "Times New Roman", serif;
+    color: #222;
+    background: #fdfdfa;
+  }
+  h1 { font-size: 1.5em; margin-bottom: 0.2em; }
+  h2 { font-size: 1.1em; margin-top: 1.8em; }
+  .tagline { color: #555; font-style: italic; margin-top: 0; }
+  .flash {
+    margin: 1.5em 0;
+    padding: 1em;
+    border: 1px solid #bbb;
+    background: #f4f2ec;
+  }
+  .flash a.main { font-weight: bold; font-size: 1.05em; }
+  table { border-collapse: collapse; margin: 0.5em 0; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: 4px 10px; text-align: left; font-size: 0.95em; }
+  th { background: #eee; }
+  code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; }
+  pre { background: #f4f2ec; border: 1px solid #ddd; padding: 0.7em; overflow-x: auto; }
+  hr { border: none; border-top: 1px solid #ccc; margin: 2em 0 1em; }
+  .footer { color: #666; font-size: 0.85em; }
+  a { color: #8b2f1e; }
+  .chip { color: #777; font-size: 0.85em; }
+</style>
+</head>
+<body>
+
+<h1>OpenTyrian on ESP32</h1>
+<p class="tagline">
+A port of the classic DOS space shooter <em>Tyrian</em> to ESP32-P4, with
+hardware-accelerated scaling (PPA), a complete audio system, USB keyboard and
+touch support. Flash it straight from your browser.
+</p>
+
+<div class="flash">
+  <p>
+    <a class="main" href="https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=https://georgik.github.io/OpenTyrian/opentyrian-esp32-p4-function-ev.toml">
+    Flash an ESP32-P4 board with ESP Launchpad</a>
+    (web flasher, Chrome or Edge). Plug in the board, press Connect, then
+    Flash. Use this for the <strong>ESP32-P4 Function EV Board</strong> and the
+    newer <strong>ESP32-P4X-C5-Function-EV-Board</strong> (same firmware).
+  </p>
+</div>
+
+<h2>Pick your board</h2>
+<p>Each board has its own one-click flash link. The firmware images are
+refreshed automatically from the latest
+<a href="https://github.com/georgik/OpenTyrian/releases">GitHub release</a>.</p>
+<table>
+  <tr><th>Board</th><th>Chip</th><th>Display</th><th>Flash</th></tr>
+  <tr>
+    <td>ESP32-P4 Function EV Board<br><span class="chip">incl. ESP32-P4X-C5-Function-EV-Board (latest revision)</span></td>
+    <td>ESP32-P4</td>
+    <td>1024&times;600 RGB</td>
+    <td><a href="https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=https://georgik.github.io/OpenTyrian/opentyrian-esp32-p4-function-ev.toml">Flash</a></td>
+  </tr>
+  <tr>
+    <td>M5Stack Tab5</td>
+    <td>ESP32-P4</td>
+    <td>1280&times;720 MIPI-DSI (touch)</td>
+    <td><a href="https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=https://georgik.github.io/OpenTyrian/opentyrian-m5stack-tab5.toml">Flash</a></td>
+  </tr>
+</table>
+
+<h2>What is required</h2>
+<ul>
+  <li>One of the boards above (16&nbsp;MB flash).</li>
+  <li>Chrome or Edge (the Web Serial API).</li>
+  <li>A USB cable for power and flashing.</li>
+  <li>On ESP32-P4: a USB keyboard for full control (touch works on the Tab5).</li>
+</ul>
+
+<h2>What gets flashed</h2>
+<p>
+Each board is flashed with a single merged image written at <code>0x0</code>.
+It contains, at their fixed offsets: the bootloader (P4 at <code>0x2000</code>,
+S3 at <code>0x0</code>), the partition table (<code>0x8000</code>), the app
+(<code>0x10000</code>) and the game-data storage partition
+(<code>0x310000</code>). Checksums are in
+<a href="firmware/SHA256SUMS">SHA256SUMS</a>.
+</p>
+
+<h2>Flashing by hand</h2>
+<p>If you prefer the command line, download the zip package for your board
+from the <a href="https://github.com/georgik/OpenTyrian/releases">releases
+page</a> and run its <code>flash.sh</code> / <code>flash.bat</code> /
+<code>flash.ps1</code>, or use <code>espflash</code> with the parts above.</p>
+
+<h2>After flashing</h2>
+<p>
+The board reboots into the game. Navigate with the USB keyboard (arrow keys,
+Space to fire, Enter to change weapon, Esc to pause) or, on the M5Stack Tab5,
+via the touch screen. The serial console (115200 baud) prints boot and audio
+initialisation messages. The <a href="flash-readme.md">flash readme</a> covers
+troubleshooting.
+</p>
+
+<hr>
+<p class="footer">
+  Source: <a href="https://github.com/georgik/OpenTyrian">github.com/georgik/OpenTyrian</a>.
+  The images are rebuilt by
+  <a href="https://github.com/georgik/OpenTyrian/actions/workflows/launchpad-pages.yml">CI</a>
+  and refreshed on every release. The flashing interface is
+  <a href="https://github.com/espressif/esp-launchpad">ESP Launchpad</a> by Espressif.
+</p>
+
+</body>
+</html>

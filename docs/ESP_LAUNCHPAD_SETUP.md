@@ -1,100 +1,95 @@
 # ESP Launchpad Setup for OpenTyrian
 
-This document describes how to set up web-based flashing for OpenTyrian using ESP Launchpad.
+This document describes how web-based flashing for OpenTyrian works and how to
+maintain it.
 
 ## Overview
 
-ESP Launchpad allows users to flash OpenTyrian firmware directly from their web browser without installing any additional software. This makes the installation process much more accessible.
+OpenTyrian uses Espressif's hosted **ESP Launchpad** in *minimal-launchpad*
+mode. Users flash the firmware straight from their browser (Web Serial) — no
+software installation required.
 
-## Setup Steps
+The flashing UI is **not** hosted by this repository. Espressif hosts it at:
 
-### Integrated Approach (Current)
+```
+https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=<TOML_URL>
+```
 
-We deploy ESP Launchpad directly from this repository using GitHub Pages. The configuration is in `launchpad/config/config.toml` and automatically deploys when changes are pushed.
+This repository only hosts:
 
-### Alternative: Fork ESP Launchpad
+- **Per-board flash configs** — `pages/*.toml` (one minimal-launchpad config per
+  board; the format is `multipart = true` + a single `chip` + `image.<chip>.parts`
+  / `image.<chip>.addresses`).
+- **A landing page** — `pages/index.html` (board list → per-board flash links).
+- **A flash readme** — `pages/flash-readme.md`.
+- **The firmware images** — published under `/firmware/` by CI from the latest
+  GitHub release (merged binaries, flashed at `0x0`).
 
-If you want to create your own ESP Launchpad instance:
+The `.github/workflows/launchpad-pages.yml` workflow assembles that site and
+deploys it to GitHub Pages. It no longer clones the esp-launchpad app or runs
+`npm install`.
 
-1. Fork the [ESP Launchpad repository](https://github.com/espressif/esp-launchpad)
-2. Clone your fork: `git clone https://github.com/YOUR_USERNAME/esp-launchpad`
-3. Replace the content of `config/config.toml` with our configuration:
+## Board configs
+
+Each board gets its own TOML in `pages/` because the minimal-launchpad is
+single-board per config. Current boards:
+
+| Config file                          | Chip      | Board                                        |
+|--------------------------------------|-----------|----------------------------------------------|
+| `opentyrian-esp32-p4-function-ev.toml` | `esp32p4` | ESP32-P4 Function EV Board (incl. P4X-C5)    |
+| `opentyrian-m5stack-tab5.toml`         | `esp32p4` | M5Stack Tab5                                 |
+
+A config looks like this:
 
 ```toml
 esp_toml_version = 1.0
-
-# Base URL where OpenTyrian firmware binaries are hosted
-firmware_images_url = "https://github.com/georgik/OpenTyrian/releases/latest/download/"
-
-# OpenTyrian applications available
 supported_apps = ["OpenTyrian"]
-
-# Configuration documentation
-config_readme_url = "https://raw.githubusercontent.com/georgik/OpenTyrian/main/docs/FLASH_INSTRUCTIONS.md"
+multipart = true
+chip = "esp32p4"
 
 [OpenTyrian]
-# Supported ESP32 chipsets
-chipsets = ["ESP32-P4"]
-
-# Development kits
-developKits.esp32-p4 = ["esp32-p4-function-ev-board"]
-
-# Firmware images for each board
-image.esp32-p4-function-ev-board = "opentyrian-latest-esp32_p4_function_ev_board.bin"
-
-# Description
-description = "OpenTyrian - Classic space shooter game ported to ESP32. Experience nostalgic arcade gaming with modern ESP32 hardware acceleration."
-
-# Additional information
-readme.text = "https://raw.githubusercontent.com/georgik/OpenTyrian/main/README.md"
-
-# Console settings
+readme.text = "https://georgik.github.io/OpenTyrian/flash-readme.md"
 console_baudrate = 115200
+
+image.esp32p4.parts = [
+    "https://georgik.github.io/OpenTyrian/firmware/opentyrian-latest-esp32_p4_function_ev_board.bin",
+]
+image.esp32p4.addresses = ["0x0"]
 ```
 
-### 3. Enable GitHub Pages
+The `chip` value must match the `image.<chip>` key (lowercased, hyphens
+stripped) and the chip esptool-js reports for the connected device.
 
-1. Go to your forked repository settings
-2. Navigate to "Pages" section
-3. Set source to "GitHub Actions"
-4. The existing `.github/workflows/pages.yml` will automatically deploy
+## Firmware images
 
-### 4. Update README
+The merged binaries are built by `.github/workflows/build.yml` and published to
+GitHub releases by `.github/workflows/release.yml` as
+`opentyrian-<tag>-<board>.bin`. The launchpad workflow downloads the latest
+release's binaries and republishes them under `/firmware/` with stable
+`opentyrian-latest-<board>.bin` names, so the TOML image URLs never change.
 
-Add the ESP Launchpad badge to your project README:
+## One-time GitHub Pages setup
 
-```markdown
-## Web-based Flashing
+Enable GitHub Pages for the repository with the source set to **GitHub
+Actions** (Settings → Pages). The workflow deploys on every push to `main` that
+touches `pages/**`, on every published release, and on manual dispatch.
 
-[![Try it with ESP Launchpad](https://espressif.github.io/esp-launchpad/assets/try_with_launchpad.png)](https://YOUR_USERNAME.github.io/esp-launchpad/?flashConfigURL=https://YOUR_USERNAME.github.io/esp-launchpad/config/config.toml)
-```
+## How it works
 
-## How It Works
-
-1. **Build Process**: Our CI generates both individual binaries (for advanced users) and merged binaries (for web flashing)
-2. **Release Process**: Both zip packages and merged binaries are uploaded to GitHub releases
-3. **ESP Launchpad**: Reads the TOML configuration and downloads firmware from GitHub releases
-4. **Web Flashing**: Users can flash directly from browser using WebUSB
-
-## Benefits
-
-- **No software installation** required
-- **Cross-platform** - works on Windows, macOS, Linux
-- **User-friendly** - simple point-and-click interface
-- **Always up-to-date** - automatically uses latest releases
-- **Multiple board support** - automatically detects board type
-
-## Usage
-
-1. Connect your ESP32 board via USB
-2. Open the ESP Launchpad URL
-3. Click "Connect" and select your serial port
-4. Choose "OpenTyrian" from the firmware list
-5. Select your board type
-6. Click "Flash"
+1. **Build**: CI builds each board and produces a merged binary (bootloader +
+   partition table + app + storage at their offsets).
+2. **Release**: merged binaries and zip packages are uploaded to GitHub
+   releases.
+3. **Launchpad workflow**: downloads the latest release binaries, assembles the
+   `pages/` site + `/firmware/` images, and deploys to GitHub Pages.
+4. **Web flashing**: the hosted minimal-launchpad reads the board's TOML,
+   downloads the merged image, and flashes it over Web Serial.
 
 ## Troubleshooting
 
-- **CORS Issues**: Make sure firmware URLs are publicly accessible
-- **Board Detection**: ESP Launchpad automatically detects supported boards
-- **Serial Port**: Ensure your browser supports WebUSB (Chrome/Edge recommended)
+- **CORS issues**: all URLs (the TOML itself included) must be publicly
+  accessible. GitHub Pages serves them with `Access-Control-Allow-Origin: *`.
+- **Board not flashing**: confirm the connected chip matches the config's
+  `chip` value; the launchpad warns on a mismatch.
+- **Serial port**: ensure your browser supports Web Serial (Chrome/Edge
+  recommended).

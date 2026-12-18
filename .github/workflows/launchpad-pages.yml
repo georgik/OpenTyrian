@@ -1,10 +1,23 @@
-name: Deploy ESP Launchpad to Pages
+name: Deploy ESP Launchpad page to Pages
+
+# Builds the static ESP Launchpad site for OpenTyrian and deploys it to GitHub
+# Pages, in the same style as the siriel-embedded launchpad workflow:
+#
+#   * The flashing UI is Espressif's hosted minimal-launchpad:
+#       https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=<toml>
+#   * This repo only hosts the per-board flash-config TOMLs (pages/*.toml), a
+#     landing page (pages/index.html), a flash readme, and the firmware images.
+#   * The merged firmware binaries are downloaded from the latest GitHub
+#     release (built by build.yml / packaged by release.yml) and published under
+#     /firmware/ so the TOML image URLs stay stable.
+#
+# No esp-launchpad clone and no npm build are needed anymore.
 
 on:
   push:
     branches: ["main"]
-    paths: 
-      - 'launchpad/**'
+    paths:
+      - 'pages/**'
       - '.github/workflows/launchpad-pages.yml'
   release:
     types: [published]
@@ -16,10 +29,10 @@ permissions:
   pages: write
   id-token: write
 
-# Allow one concurrent deployment
+# Allow one concurrent deployment; never cancel an in-progress Pages deploy.
 concurrency:
   group: "launchpad-pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -30,56 +43,56 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      
-      - name: Clone ESP Launchpad
+
+      - name: Download latest release firmware
         run: |
-          git clone https://github.com/espressif/esp-launchpad.git temp-launchpad
-          
-      - name: Download latest release binaries
-        run: |
-          # Create firmware directory
-          mkdir -p temp-launchpad/firmware
-          
-          # Get the latest release and download firmware binaries
+          set -euo pipefail
+          mkdir -p site/firmware
+
           LATEST_RELEASE=$(curl -s https://api.github.com/repos/georgik/OpenTyrian/releases/latest | jq -r '.tag_name')
           echo "Latest release: $LATEST_RELEASE"
-          
-          # Download firmware binaries from latest release
-          curl -L -o temp-launchpad/firmware/opentyrian-latest-m5stack_core_s3.bin \
-            "https://github.com/georgik/OpenTyrian/releases/latest/download/opentyrian-${LATEST_RELEASE}-m5stack_core_s3.bin" || echo "M5Stack binary not found"
-          
-          curl -L -o temp-launchpad/firmware/opentyrian-latest-esp32_p4_function_ev_board.bin \
-            "https://github.com/georgik/OpenTyrian/releases/latest/download/opentyrian-${LATEST_RELEASE}-esp32_p4_function_ev_board.bin" || echo "ESP32-P4 binary not found"
-          
-          curl -L -o temp-launchpad/firmware/opentyrian-latest-m5stack_tab5.bin \
-            "https://github.com/georgik/OpenTyrian/releases/latest/download/opentyrian-${LATEST_RELEASE}-m5stack_tab5.bin" || echo "M5Stack Tab5 binary not found"
+          if [ -z "$LATEST_RELEASE" ] || [ "$LATEST_RELEASE" = "null" ]; then
+            echo "::error::Could not determine the latest release tag."
+            exit 1
+          fi
 
-          curl -L -o temp-launchpad/firmware/opentyrian-latest-esp-box-3.bin \
-            "https://github.com/georgik/OpenTyrian/releases/latest/download/opentyrian-${LATEST_RELEASE}-esp-box-3.bin" || echo "ESP-BOX-3 binary not found"
+          base="https://github.com/georgik/OpenTyrian/releases/latest/download"
+          found=0
+          for board in esp32_p4_function_ev_board m5stack_tab5; do
+            if curl -fsSL -o "site/firmware/opentyrian-latest-${board}.bin" \
+                 "${base}/opentyrian-${LATEST_RELEASE}-${board}.bin"; then
+              found=$((found+1))
+            else
+              echo "::warning::${board} binary not found in release ${LATEST_RELEASE}"
+              rm -f "site/firmware/opentyrian-latest-${board}.bin"
+            fi
+          done
 
-      - name: Setup custom configuration
+          if [ "$found" -eq 0 ]; then
+            echo "::error::No firmware binaries found in release ${LATEST_RELEASE}."
+            exit 1
+          fi
+
+          ( cd site/firmware && sha256sum *.bin > SHA256SUMS )
+          ls -la site/firmware/
+
+      - name: Assemble Pages site
         run: |
-          # Copy our configuration over the default one
-          cp launchpad/config/config.toml temp-launchpad/config/config.toml
-          
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 18
-          
-      - name: Install dependencies
-        run: |
-          cd temp-launchpad
-          npm install
-          
+          set -euo pipefail
+          # pages/ is the site source: landing page, per-board flash configs,
+          # flash readme and favicon. The firmware images (site/firmware/) are
+          # added by the previous step and are not part of the checkout.
+          cp -R pages/. site/
+          ls -la site/
+
       - name: Setup Pages
         uses: actions/configure-pages@v4
-        
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: 'temp-launchpad'
-          
+          path: 'site'
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

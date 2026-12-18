@@ -73,7 +73,6 @@ name = "OpenTyrian"
 version = "$VERSION"
 board = "$BOARD"
 target = "$(case $BOARD in
-  esp-box-3|m5stack_core_s3) echo 'esp32s3';;
   esp32_p4_function_ev_board|m5stack_tab5) echo 'esp32p4';;
   *) echo 'unknown';;
 esac)"

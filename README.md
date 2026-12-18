@@ -20,10 +20,8 @@ Tyrian is an arcade-style vertical scrolling shooter. The story is set in 20,031
 - ESP-IDF 6.1 or later
 - **ESP32-P4 boards (16MB Flash):**
   - [ESP32-P4 Function EV Board](https://components.espressif.com/components/espressif/esp32_p4_function_ev_board_noglib) - 1024x600 RGB display, 32MB PSRAM
+  - [ESP32-P4X-C5-Function-EV-Board](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32p4/esp32-p4x-c5-function-ev-board/index.html) - latest revision of the P4 Function EV platform; runs the same ESP32-P4 firmware and adds an ESP32-C5 module with dual-band Wi-Fi 6 and Bluetooth 5 (LE)
   - [M5Stack Tab5](https://shop.m5stack.com/products/m5stack-tab5-esp32-p4-5-inch-1280-720-mipi-dsi-ips-display-touch-screen-development-board) - 5-inch 1280x720 MIPI-DSI display with touch, 32MB PSRAM
-- **ESP32-S3 boards (16MB Flash):**
-  - [ESP32-S3-BOX-3](https://components.espressif.com/components/espressif/esp-box-3) - 320x240 display, 8MB PSRAM (Octal)
-  - [M5Stack-CoreS3](https://components.espressif.com/components/espressif/m5stack_core_s3) - 320x240 display, 8MB PSRAM (Quad)
 
 ## ESP32-P4 Features
 
@@ -72,7 +70,7 @@ OpenTyrian supports two methods for storing game data:
 
 | Method | Boards Supported | Capacity | Setup |
 |--------|-----------------|----------|-------|
-| **Internal Flash** | All boards | 11-12 MB | Automatic (embedded in firmware) |
+| **Internal Flash** | All boards | 11 MB | Automatic (embedded in firmware) |
 | **SD Card** | ESP32-P4 only | Up to SD card size | Manual (copy data to SD card) |
 
 ### ESP32-P4 Automatic Fallback
@@ -92,12 +90,6 @@ All boards support game data stored directly in flash memory using LittleFS file
 - **Partition Table**: `partitions.csv`
 - **Factory App**: 3MB (main application)
 - **LittleFS Storage**: 11MB (game data and assets)
-- **Mount Point**: `/flash/`
-
-#### ESP32-S3 Boards (16MB Flash)
-- **Partition Table**: `partitions_esp32s3_16mb.csv`
-- **Factory App**: 3MB (main application)
-- **LittleFS Storage**: 12MB (game data and assets)
 - **Mount Point**: `/flash/`
 
 Flash storage is embedded during the build process—no additional setup required.
@@ -198,13 +190,17 @@ Connect any standard USB keyboard to the ESP32-P4 boards for full keyboard contr
 
 For the quickest installation, use our web-based installer (Chrome/Edge browsers recommended):
 
-[![Try it with ESP Launchpad](https://espressif.github.io/esp-launchpad/assets/try_with_launchpad.png)](https://georgik.github.io/OpenTyrian/?flashConfigURL=https://georgik.github.io/OpenTyrian/config/config.toml)
+[![Try it with ESP Launchpad](https://espressif.github.io/esp-launchpad/assets/try_with_launchpad.png)](https://georgik.github.io/OpenTyrian/)
 
-1. Connect your ESP32-P4 board via USB
-2. Click the button above to open the web installer
-3. Click "Connect" and select your board's serial port
-4. Choose "OpenTyrian" and your board type
+1. Connect your board via USB
+2. Click the button above to open the OpenTyrian flashing page
+3. Pick your board and press its **Flash** link
+4. Click "Connect" and select your board's serial port
 5. Click "Flash" and wait for completion
+
+The installer is Espressif's [ESP Launchpad](https://github.com/espressif/esp-launchpad)
+(minimal-launchpad mode); the per-board flash configs and firmware images are
+published from this repository by [CI](.github/workflows/launchpad-pages.yml).
 
 ## Building from Source
 
@@ -255,8 +251,6 @@ espbrew --cli-only build
 # Use generated build scripts (created by espbrew)
 ./support/build_esp32_p4_function_ev_board.sh
 ./support/build_m5stack_tab5.sh
-./support/build_esp-box-3.sh
-./support/build_m5stack_core_s3.sh
 
 # Flash using generated scripts
 ./support/flash_esp32_p4_function_ev_board.sh
@@ -282,14 +276,6 @@ SDKCONFIG_DEFAULTS="sdkconfig.defaults.esp32_p4_function_ev_board" idf.py -B "bu
 # M5Stack Tab5 (1280x720 MIPI-DSI display with touch)
 SDKCONFIG_DEFAULTS="sdkconfig.defaults.m5stack_tab5" idf.py -B "build.m5stack_tab5" build
 SDKCONFIG_DEFAULTS="sdkconfig.defaults.m5stack_tab5" idf.py -B "build.m5stack_tab5" flash monitor
-
-# ESP32-S3-BOX-3 (320x240 display)
-SDKCONFIG_DEFAULTS="sdkconfig.defaults.esp-box-3" idf.py -B "build.esp-box-3" build
-SDKCONFIG_DEFAULTS="sdkconfig.defaults.esp-box-3" idf.py -B "build.esp-box-3" flash monitor
-
-# M5Stack CoreS3 (320x240 display)
-SDKCONFIG_DEFAULTS="sdkconfig.defaults.m5stack_core_s3" idf.py -B "build.m5stack_core_s3" build
-SDKCONFIG_DEFAULTS="sdkconfig.defaults.m5stack_core_s3" idf.py -B "build.m5stack_core_s3" flash monitor
 ```
 
 ### Board-Specific Features
@@ -313,22 +299,6 @@ SDKCONFIG_DEFAULTS="sdkconfig.defaults.m5stack_core_s3" idf.py -B "build.m5stack
 - **USB HID**: Full keyboard and mouse support
 - **SD Card**: SDMMC interface with automatic fallback to flash storage
 - **Partition Table**: `partitions.csv` (3MB app + 11MB storage)
-
-#### ESP32-S3-BOX-3
-- **Architecture**: ESP32-S3 Xtensa dual-core
-- **Display**: 320x240 ILI9341 LCD
-- **Storage**: 16MB Flash + 8MB PSRAM (Octal mode)
-- **Touch Support**: Capacitive touch interface
-- **Audio**: Built-in speaker and microphone
-- **Partition Table**: `partitions_esp32s3_16mb.csv` (3MB app + 12MB storage)
-
-#### M5Stack CoreS3
-- **Architecture**: ESP32-S3 Xtensa dual-core
-- **Display**: 320x240 ILI9341 LCD
-- **Storage**: 16MB Flash + 8MB PSRAM (Quad mode)
-- **IMU**: Built-in accelerometer and gyroscope
-- **Audio**: Built-in speaker
-- **Partition Table**: `partitions_esp32s3_16mb.csv` (3MB app + 12MB storage)
 
 ### Development Tips
 
@@ -406,14 +376,11 @@ rm -rf support/ logs/
 **Partition table / LittleFS errors:**
 - Verify correct partition table is being used for your board architecture
 - ESP32-P4 boards should use `partitions.csv`
-- ESP32-S3 boards should use `partitions_esp32s3_16mb.csv`
 - If changing board types, always run `idf.py fullclean` before rebuilding
 - Check that `CONFIG_PARTITION_TABLE_CUSTOM=y` is set in sdkconfig
 
 **Memory/linking errors:**
 - Ensure PSRAM is properly configured for your board
-- ESP32-S3-BOX-3 uses Octal PSRAM mode
-- M5Stack CoreS3 uses Quad PSRAM mode
 - ESP32-P4 boards use Hex PSRAM mode
 - Large frame buffers should be allocated in PSRAM, not internal RAM
 

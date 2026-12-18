@@ -53,7 +53,7 @@ jobs:
           
           Use our web-based installer for one-click flashing:
           
-          [![Try it with ESP Launchpad](https://espressif.github.io/esp-launchpad/assets/try_with_launchpad.png)](https://georgik.github.io/OpenTyrian/?flashConfigURL=https://georgik.github.io/OpenTyrian/config/config.toml)
+          [![Try it with ESP Launchpad](https://espressif.github.io/esp-launchpad/assets/try_with_launchpad.png)](https://georgik.github.io/OpenTyrian/)
           
           ## Manual Installation
           
@@ -83,9 +83,6 @@ jobs:
           - **ESP32-P4 boards:**
             - ESP32-P4 Function EV Board (1024x600 RGB display)
             - M5Stack Tab5 (1280x720 MIPI-DSI display with touch)
-          - **ESP32-S3 boards:**
-            - M5Stack Core S3 (320x240 display)
-            - ESP32-S3-BOX-3 (320x240 display)
           EOF
 
       - name: Create Release
