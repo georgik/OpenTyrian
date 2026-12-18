@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        board: [m5stack_core_s3, esp32_p4_function_ev_board, m5stack_tab5, esp-box-3]
+        board: [esp32_p4_function_ev_board, m5stack_tab5]
       fail-fast: false
 
     steps:
@@ -40,8 +40,6 @@ jobs:
       - name: Set Target for ESP-IDF
         run: |
           echo "TARGET=$(case ${{ matrix.board }} in
-            esp-box-3) echo 'esp32s3';;
-            m5stack_core_s3) echo 'esp32s3';;
             esp32_p4_function_ev_board) echo 'esp32p4';;
             m5stack_tab5) echo 'esp32p4';;
             *) echo 'Unknown target'; exit 1;;

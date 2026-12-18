@@ -11,4 +11,6 @@ managed_components/
 sdkconfig
 dependencies.lock
 components/georgik__sdl
+support/
+wiki/
 

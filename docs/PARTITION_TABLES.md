@@ -7,7 +7,6 @@ OpenTyrian uses custom partition tables optimized for each supported board archi
 The project includes architecture-specific partition tables to maximize available storage for game assets while providing sufficient space for the main application:
 
 - **ESP32-P4 boards**: Use `partitions.csv` (3MB app + 11MB storage)
-- **ESP32-S3 boards**: Use `partitions_esp32s3_16mb.csv` (3MB app + 12MB storage)
 
 ## Partition Table Files
 
@@ -29,24 +28,6 @@ storage,     data,  littlefs, ,          11M,
 - **Factory App**: 3MB for the main OpenTyrian application
 - **LittleFS Storage**: 11MB for game assets and data
 
-### ESP32-S3 Partition Table (`partitions_esp32s3_16mb.csv`)
-
-Used by ESP32-S3 based boards with 16MB flash:
-
-```csv
-# Name,      Type,  SubType,  Offset,    Size,   Flags
-nvs,         data,  nvs,      0x9000,    0x5000,
-phy_init,    data,  phy,      0xe000,    0x2000,
-factory,     app,   factory,  0x10000,   3M,
-storage,     data,  littlefs, ,          12M,
-```
-
-**Layout:**
-- **NVS (Non-Volatile Storage)**: 20KB for system configuration
-- **PHY Init**: 8KB for RF calibration data  
-- **Factory App**: 3MB for the main OpenTyrian application
-- **LittleFS Storage**: 12MB for game assets and data
-
 ## Board Configuration
 
 ### ESP32-P4 Function EV Board
@@ -59,16 +40,6 @@ storage,     data,  littlefs, ,          12M,
 - **Partition Table**: `partitions.csv`
 - **sdkconfig setting**: `CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"`
 
-### ESP32-S3-BOX-3
-- **Flash Size**: 16MB
-- **Partition Table**: `partitions_esp32s3_16mb.csv`
-- **sdkconfig setting**: `CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_esp32s3_16mb.csv"`
-
-### M5Stack CoreS3
-- **Flash Size**: 16MB
-- **Partition Table**: `partitions_esp32s3_16mb.csv`
-- **sdkconfig setting**: `CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_esp32s3_16mb.csv"`
-
 ## Configuration Files
 
 Each board has a corresponding `sdkconfig.defaults.*` file with the correct partition table configuration:
@@ -78,13 +49,6 @@ Each board has a corresponding `sdkconfig.defaults.*` file with the correct part
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
-```
-
-### ESP32-S3 Boards
-```bash
-CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
-CONFIG_PARTITION_TABLE_CUSTOM=y
-CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_esp32s3_16mb.csv"
 ```
 
 ## Storage Architecture
@@ -160,7 +124,6 @@ Using partition table: partitions_singleapp.csv
 - **PHY Init**: 8KB (0xE000 - 0xFFFF)
 - **Factory App**: 3MB (0x10000 - 0x30FFFF)
 - **Storage (P4)**: 11MB (0x310000 - 0xFFFFFF)
-- **Storage (S3)**: 12MB (0x310000 - 0xFFFFFF)
 
 ### PSRAM Usage
 - **Frame Buffers**: Allocated in PSRAM to preserve internal RAM
