@@ -1,5 +1,14 @@
 name: Build OpenTyrian Application
 
+# Two ways to run:
+#   1. Tag-driven (release flow): push a v* tag (e.g. `git tag v1.0.0 &&
+#      git push origin v1.0.0`). VERSION = the tag name. After both board
+#      builds finish, the `dispatch-release` job automatically dispatches
+#      release.yml for that tag, which creates the GitHub release, uploads
+#      the artifacts and dispatches launchpad-pages.yml (flash page refresh).
+#   2. Manual: workflow_dispatch with an explicit version (e.g. for test
+#      builds). No release is dispatched in this case.
+
 on:
   workflow_dispatch:
     inputs:
@@ -11,7 +20,9 @@ on:
         description: 'Prefix for binary name'
         required: true
         default: 'opentyrian'
-
+  push:
+    tags:
+      - 'v*'
 
 jobs:
   build:
@@ -20,6 +31,12 @@ jobs:
       matrix:
         board: [esp32_p4_function_ev_board, m5stack_tab5]
       fail-fast: false
+
+    env:
+      # On tag push, inputs are empty -> use the tag name (github.ref_name).
+      # On manual dispatch, the input is always provided (required + default).
+      VERSION: ${{ github.event.inputs.version || github.ref_name }}
+      PREFIX: ${{ github.event.inputs.prefix || 'opentyrian' }}
 
     steps:
       - name: Checkout repo
@@ -49,17 +66,43 @@ jobs:
             cp esp32-open-tyrian.bin ../opentyrian.bin &&
             cp storage.bin ../storage.bin &&
             # Create merged binary for ESP Launchpad
-            esptool.py --chip ${{ env.TARGET }} merge_bin -o ../opentyrian-${{ github.event.inputs.version }}-${{ matrix.board }}.bin "@flash_args"
+            esptool.py --chip ${{ env.TARGET }} merge_bin -o ../opentyrian-${{ env.VERSION }}-${{ matrix.board }}.bin "@flash_args"
 
       - name: Create package
         run: |
           chmod +x ./package.sh
-          ./package.sh ${{ github.event.inputs.version }} ${{ matrix.board }}
+          ./package.sh ${{ env.VERSION }} ${{ matrix.board }}
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ github.event.inputs.prefix }}-${{ github.event.inputs.version }}-${{ matrix.board }}
+          name: ${{ env.PREFIX }}-${{ env.VERSION }}-${{ matrix.board }}
           path: |
-            opentyrian-${{ github.event.inputs.version }}-${{ matrix.board }}.zip
-            opentyrian-${{ github.event.inputs.version }}-${{ matrix.board }}.bin
+            opentyrian-${{ env.VERSION }}-${{ matrix.board }}.zip
+            opentyrian-${{ env.VERSION }}-${{ matrix.board }}.bin
+
+  # Tag pushes only: kick off the release for this tag once BOTH board builds
+  # succeeded (needs: build). release.yml then downloads the artifacts,
+  # creates the GitHub release (which also creates/uses the tag), uploads the
+  # assets and dispatches launchpad-pages.yml to refresh the flash page.
+  # workflow_dispatch is the one event type that always creates a workflow
+  # run even when triggered with GITHUB_TOKEN (release events do not).
+  dispatch-release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch release workflow for this tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          PREFIX: ${{ github.event.inputs.prefix || 'opentyrian' }}
+        run: |
+          set -euo pipefail
+          echo "Dispatching release.yml for tag $TAG"
+          gh workflow run release.yml --ref main \
+            -f release_name="$TAG" \
+            -f release_tag="$TAG" \
+            -f prefix="$PREFIX"
